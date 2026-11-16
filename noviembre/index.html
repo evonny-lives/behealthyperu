@@ -190,6 +190,8 @@
       </div>
     </div>
 
+    <div class="panel" id="avisoFueraRango" style="display:none;margin-bottom:22px;border-color:#c98a4b;background:#fdf6ec;"></div>
+
     <div class="banner-top" id="vendedorDelMes" style="display:none;">
       <div class="medal">🏆</div>
       <div class="txt">
@@ -649,6 +651,7 @@ function aplicarFiltroFecha() {
   const hasta = new Date(inputHasta.value + 'T23:59:59');
   VISTA = computeVista(desde, hasta);
 
+  safe(renderAvisoFueraRango, 'avisoFueraRango');
   safe(renderVendedorDelMes, 'vendedorDelMes');
   safe(renderResumenCards, 'resumenCards');
   safe(renderMetaPanel, 'metaPanel');
@@ -676,6 +679,34 @@ function initFiltroFecha() {
 }
 
 /* ---------- Vendedor del mes ---------- */
+/* ---------- Aviso: ventas con fecha fuera del período ---------- */
+// Detecta ventas del registro que NO entran en el Dashboard porque su fecha
+// es anterior al inicio del período, es futura, o no se puede leer. Sí se
+// cuentan en la pestaña "Por vendedor" (que no filtra por fecha), y por eso
+// los totales de ambas pantallas pueden diferir.
+function renderAvisoFueraRango() {
+  const el = document.getElementById('avisoFueraRango');
+  const inicio = parseFechaClienteDMY(CONFIG.PERIODO_INICIO);
+  const fin = new Date(hoyISO() + 'T23:59:59');
+  const fuera = (DATA.ventasRegistradas || []).filter(v => {
+    const f = parseFechaClienteDMY(v.fecha);
+    return !f || f < inicio || f > fin;
+  });
+  if (!fuera.length) { el.style.display = 'none'; return; }
+  const total = fuera.reduce((s, v) => s + v.monto, 0);
+  const filas = fuera.slice(0, 40).map(v =>
+    `<tr><td>${v.fecha || '—'}</td><td>${v.vendedor || '—'}</td><td>${v.anuncio || '—'}</td><td class="num">${fmtMoney(v.monto)}</td></tr>`).join('');
+  el.style.display = 'block';
+  el.innerHTML = `
+    <h3 style="margin-top:0;">⚠️ ${fmtNum(fuera.length)} ventas (${fmtMoney(total)}) no entran en este Dashboard</h3>
+    <p class="sub" style="margin:0 0 10px;">Su fecha en el registro es anterior al ${CONFIG.PERIODO_INICIO}, es futura, o no tiene formato DD/MM/AAAA. Sí aparecen en la pestaña "Por vendedor", por eso los totales pueden no coincidir. Corrige la fecha en "Ventas (Registro)" para que se cuenten aquí.</p>
+    <div class="table-scroll tabla-alta"><table>
+      <thead><tr><th>Fecha registrada</th><th>Vendedor</th><th>Anuncio</th><th class="num">Monto</th></tr></thead>
+      <tbody>${filas}</tbody>
+    </table></div>
+    ${fuera.length > 40 ? `<p class="sub" style="margin:8px 0 0;">Se muestran las primeras 40.</p>` : ''}`;
+}
+
 function renderVendedorDelMes() {
   const top = VISTA && VISTA.vendedorTop;
   const el = document.getElementById('vendedorDelMes');
